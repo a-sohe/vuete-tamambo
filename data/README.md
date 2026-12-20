@@ -66,11 +66,11 @@ Give the account access to Firestore and nothing else:
    `hymn-publisher`. Role: **Cloud Datastore User**. Done.
 2. Open it → Keys → Add key → Create new key → JSON. A `.json` file
    downloads.
-3. Store it on GitHub and delete the file:
+3. Store it on GitHub and delete the file (PowerShell):
 
    ```
-   gh secret set FIREBASE_SERVICE_ACCOUNT --repo a-sohe/vuete-tamambo < path\to\key.json
-   del path\to\key.json
+   Get-Content "$HOME\Downloads\KEY.json" -Raw | gh secret set FIREBASE_SERVICE_ACCOUNT --repo a-sohe/vuete-tamambo
+   Remove-Item "$HOME\Downloads\KEY.json"
    ```
 
 Secrets are not shown to anyone, not passed to workflows started from
