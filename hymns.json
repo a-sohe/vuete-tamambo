@@ -1,6 +1,6 @@
 {
  "schemaVersion": 1,
- "dataVersion": 1,
+ "dataVersion": 2,
  "title": "Maloese Hymn Book (Tamambo)",
  "language": "Tamambo",
  "sourceEdition": "Revised & Enlarged 1947; reprinted 1999",
@@ -19484,7 +19484,7 @@
    "lines": [
     "Mo sil'au vevesai suica;",
     "No vano ana verama;",
-    "No soraci na soiae ducunducu;",
+    "No soraci na sorae ducunducu;",
     "O soari, iau cinda tolu."
    ],
    "translator": "Andrew",
@@ -19494,7 +19494,7 @@
    "note": null,
    "source": null,
    "sourceRef": null,
-   "searchText": "73 all power is given unto me 4 mo sil'au vevesai suica no vano ana verama no soraci na soiae ducunducu o soari iau cinda tolu"
+   "searchText": "73 all power is given unto me 4 mo sil'au vevesai suica no vano ana verama no soraci na sorae ducunducu o soari iau cinda tolu"
   },
   {
    "number": 74,
