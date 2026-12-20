@@ -1,0 +1,28 @@
+# Runs on every push that touches the hymn data or its tools: the tests,
+# then whether data/version.json and data/archive match data/hymns.json.
+# A red cross on GitHub means something was pushed without running
+# tools/publish.py. (The apps check every download anyway, so a broken
+# push is never shown to anyone; this just tells you about it.)
+name: Check hymn data
+
+on:
+  push:
+    paths: ['data/**', 'tools/**', '.github/workflows/check-data.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tests
+        run: python -m unittest discover -s tools -p "test_*.py"
+      - name: Data is ready to serve
+        run: python tools/publish.py --check

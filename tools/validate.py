@@ -1,6 +1,6 @@
 """Check a hymns.json before it is published or copied into an app.
 
-    py tools/validate.py                 # checks hymns.json in this folder
+    py tools/validate.py                 # checks data/hymns.json
     py tools/validate.py path/to/hymns.json
 
 Prints OK and exits 0, or lists every problem and exits 1.
@@ -13,7 +13,8 @@ import hymndata  # noqa: E402
 
 
 def main():
-    path = sys.argv[1] if len(sys.argv) > 1 else 'hymns.json'
+    default = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'hymns.json')
+    path = sys.argv[1] if len(sys.argv) > 1 else default
     try:
         book = hymndata.load(path)
     except (OSError, ValueError) as e:

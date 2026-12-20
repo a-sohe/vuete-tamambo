@@ -5,7 +5,7 @@ are being built; later the publisher applies approved suggestions itself.
     py tools/apply_review.py tamambo-review-crimson-bani-2026-12-03-1530.json
     py tools/apply_review.py review1.json review2.json --data path/to/hymns.json
     py tools/apply_review.py review.json --dry-run     # just show the changes
-    py tools/apply_review.py review.json --log ../tamambo-hymnbook/data-source/review-log.md
+    py tools/apply_review.py review.json --log ../../tamambo-hymnbook/data-source/review-log.md
 
 For every change you choose: [a]ccept, [r]eject, [s]kip (decide later),
 [e]verything (accept this and every change still to come, without asking)
@@ -16,7 +16,8 @@ Front sections (Le Toco Aie, Damndamia non Moli Iesu, ...) come as kind
 matches what the reviewer saw, the change is flagged so you can look first.
 
 Saving checks the whole book (as tools/validate.py does) and raises
-dataVersion by one. Nothing is saved if the check fails.
+dataVersion by one. Nothing is saved if the check fails. Then run
+tools/publish.py and push to publish.
 
 This folder is published, so the review log (it names reviewers) is only
 written when you pass --log, pointing at a private place.
@@ -170,14 +171,15 @@ def write_log(log_path, accepted_log, version):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('reviews', nargs='+', help='review .json file(s) from the reviewer app')
-    ap.add_argument('--data', default='hymns.json', help='hymn data to update (default: hymns.json in this folder)')
+    default_data = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'hymns.json')
+    ap.add_argument('--data', default=default_data, help='hymn data to update (default: data/hymns.json)')
     ap.add_argument('--log', help='append accepted changes to this Markdown file (keep it private: it names reviewers)')
     ap.add_argument('--dry-run', action='store_true', help='show the changes without asking or saving')
     args = ap.parse_args()
 
     data_path = os.path.abspath(args.data)
     if not os.path.exists(data_path):
-        sys.exit(f'Cannot find {data_path}. Run this from the data folder, or pass --data.')
+        sys.exit(f'Cannot find {data_path}. Pass --data.')
     book = hymndata.load(data_path)
     print(f'Hymn data: {data_path} (data version {book.get("dataVersion")})')
 
@@ -276,6 +278,7 @@ def main():
         version = hymndata.bump_version(book)
         hymndata.save(book, data_path)
         print(green(f'Saved {data_path} as data version {version}'))
+        print('Next: py tools/publish.py, then commit and push.')
     else:
         print('No changes accepted; hymns.json not changed.')
 

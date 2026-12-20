@@ -13,7 +13,7 @@ import hymndata  # noqa: E402
 from hymndata import ALREADY, APPLIED, CONFLICT, UNKNOWN  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MASTER = os.path.join(HERE, '..', 'hymns.json')
+MASTER = os.path.join(HERE, '..', 'data', 'hymns.json')
 
 SMALL = {'hymns': 2, 'choruses': 1, 'psalms': 1, 'paraphrases': 1}
 
