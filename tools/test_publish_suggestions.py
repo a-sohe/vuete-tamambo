@@ -95,5 +95,70 @@ class PublishSuggestionsTest(unittest.TestCase):
         self.assertEqual(ps.commit_message(4, results), 'Hymn data version 4: chorus-3, hymn-45')
 
 
+class AlertsTest(unittest.TestCase):
+    def test_new_waiting_skips_notified_replaced_and_decided(self):
+        s = [{'id': 'a', 'status': 'pending', 'songId': 'hymn-1'},
+             {'id': 'b', 'status': 'pending', 'songId': 'hymn-2', 'notifiedAt': '2026-12-20'},
+             {'id': 'c', 'status': 'approved', 'songId': 'hymn-3'},
+             {'id': 'd', 'status': 'pending', 'songId': 'hymn-4'},
+             {'id': 'e', 'status': 'pending', 'songId': 'hymn-4', 'replaces': 'd'}]
+        self.assertEqual([x['id'] for x in ps.new_waiting(s)], ['a', 'e'])
+
+    def test_waiting_alert_has_song_numbers_and_no_names(self):
+        a = ps.waiting_alert([{'id': 'x', 'songId': 'chorus-12', 'reviewerName': 'Ana Reviewer'},
+                              {'id': 'y', 'songId': 'section-creed', 'reviewerName': 'Ana Reviewer'}])
+        self.assertEqual(a['title'], '2 corrections waiting for approval')
+        self.assertTrue(a['message'].startswith('Chorus 12, Section creed.'))
+        self.assertNotIn('Ana', a['title'] + a['message'])
+        self.assertEqual(ps.waiting_alert([{'id': 'x', 'songId': 'hymn-45'}])['title'],
+                         '1 correction waiting for approval')
+
+    def test_long_lists_are_shortened(self):
+        self.assertEqual(ps.labels([f'hymn-{i}' for i in range(1, 11)], most=2), 'Hymn 1, Hymn 10 and 8 more')
+
+    def test_published_alert(self):
+        a = ps.published_alert(3, [{'songId': 'chorus-1', 'outcome': 'published'},
+                                   {'songId': 'chorus-2', 'outcome': 'conflict'}])
+        self.assertEqual(a['title'], 'Published hymn texts version 3')
+        self.assertIn('In the app: Chorus 1.', a['message'])
+        self.assertIn('Could not apply (text changed): Chorus 2.', a['message'])
+        only_conflict = ps.published_alert(3, [{'songId': 'chorus-2', 'outcome': 'conflict'}])
+        self.assertEqual(only_conflict['title'], 'Corrections could not be published')
+
+    def test_without_a_topic_nothing_is_sent(self):
+        self.assertFalse(ps.Alerts('').send({'title': 't', 'message': 'm', 'tags': 'x'}))
+
+    def test_sends_to_the_topic_and_survives_a_dead_server(self):
+        import http.server
+        import threading
+        got = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers['Content-Length'])).decode('utf-8')
+                got.append((self.path, self.headers['Title'], self.headers['Tags'], body))
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        server = http.server.HTTPServer(('127.0.0.1', 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            url = f'http://127.0.0.1:{server.server_port}'
+            ok = ps.Alerts('topic-abc', server=url).send({'title': 'Hello', 'message': 'Chorus 1.', 'tags': 'pencil'})
+            self.assertTrue(ok)
+            self.assertEqual(got, [('/topic-abc', 'Hello', 'pencil', 'Chorus 1.')])
+            self.assertTrue(ps.Alerts('topic-abc', server=url, dry_run=True).send(
+                {'title': 'Dry', 'message': 'm', 'tags': 'x'}))
+            self.assertEqual(len(got), 1)  # a dry run sends nothing
+        finally:
+            server.shutdown()
+            server.server_close()
+        dead = ps.Alerts('topic-abc', server='http://127.0.0.1:9')  # nothing listens there
+        self.assertFalse(dead.send({'title': 't', 'message': 'm', 'tags': 'x'}))
+
+
 if __name__ == '__main__':
     unittest.main()

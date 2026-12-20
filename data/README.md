@@ -52,6 +52,17 @@ straight away with **Run workflow**. It:
 
 Only one run happens at a time. A run with nothing approved does nothing.
 
+### Alerts on your phone
+
+With the repository secret `NTFY_TOPIC` set, each run also pushes an alert
+through [ntfy](https://ntfy.sh) when new suggestions are waiting for
+approval (once per suggestion) and after it publishes. To receive them,
+install the **ntfy** app (Play Store) and subscribe to the topic; its name
+is the secret's value. Alerts hold song numbers and counts only, never
+names or text, because anyone who learned the topic name could read them.
+To change the topic, set the secret to a new long random name and
+subscribe to that instead.
+
 Because the Action pushes to `main`, run `git pull` here before making a
 correction by hand.
 

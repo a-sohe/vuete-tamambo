@@ -20,6 +20,11 @@ What it does:
      verified. If this step fails, the next run finds the text already in
      place and just marks it ("already" counts as done).
 
+Alerts: if the NTFY_TOPIC secret is set, it also pushes an alert to the
+editor's phone (ntfy.sh) when new suggestions are waiting for approval
+(once per suggestion: it then sets their notifiedAt) and after publishing.
+Alerts hold song numbers only, never names.
+
 Needs `pip install google-cloud-firestore` and, in FIREBASE_SERVICE_ACCOUNT,
 the text of a service account key for the Firebase project. For tests,
 set FIRESTORE_EMULATOR_HOST instead (and optionally FIRESTORE_PROJECT).
@@ -91,6 +96,87 @@ def commit_message(version, results):
     return f"Hymn data version {version}: {', '.join(ids)}"
 
 
+# --- alerts (ntfy) ----------------------------------------------------------------
+# Pushed to the editor's phone through ntfy.sh, on the topic in the
+# NTFY_TOPIC secret. Anyone who learned the topic name could read them, so
+# they hold song numbers and counts only, never names or text.
+
+KIND_LABEL = {'hymn': 'Hymn', 'chorus': 'Chorus', 'psalm': 'Psalm', 'paraphrase': 'Paraphrase'}
+
+
+def label(song_id):
+    """'chorus-12' -> 'Chorus 12'; 'section-creed' -> 'Section creed'."""
+    kind, _, rest = str(song_id).partition('-')
+    if kind == 'section':
+        return f'Section {rest}'
+    return f'{KIND_LABEL.get(kind, kind.title())} {rest}'
+
+
+def labels(song_ids, most=8):
+    names = [label(i) for i in sorted(set(song_ids))]
+    return ', '.join(names[:most]) + (f' and {len(names) - most} more' if len(names) > most else '')
+
+
+def new_waiting(suggestions):
+    """Pending suggestions the editor hasn't been told about (not ones a
+    newer suggestion replaces)."""
+    replaced = {s.get('replaces') for s in suggestions if s.get('replaces')}
+    return [s for s in suggestions
+            if s.get('status') == 'pending' and not s.get('notifiedAt') and s['id'] not in replaced]
+
+
+def waiting_alert(waiting):
+    n = len(waiting)
+    return {
+        'title': f"{n} correction{'' if n == 1 else 's'} waiting for approval",
+        'message': f"{labels(s.get('songId') for s in waiting)}. "
+                   'Reviewer app: Reviews tab, Approve corrections.',
+        'tags': 'pencil',
+    }
+
+
+def published_alert(version, results):
+    published = [r['songId'] for r in results if r['outcome'] == 'published']
+    conflicts = [r['songId'] for r in results if r['outcome'] == 'conflict']
+    parts = []
+    if published:
+        parts.append(f'In the app: {labels(published)}.')
+    if conflicts:
+        parts.append(f'Could not apply (text changed): {labels(conflicts)}. '
+                     'The reviewers are asked to look again.')
+    return {
+        'title': f'Published hymn texts version {version}' if published else 'Corrections could not be published',
+        'message': ' '.join(parts),
+        'tags': 'white_check_mark' if not conflicts else 'warning',
+    }
+
+
+class Alerts:
+    """Sends alerts to ntfy.sh/<topic>. With no topic, or in a dry run, it
+    only prints them. send() returns True if the alert went (or would have)."""
+
+    def __init__(self, topic, dry_run=False, server='https://ntfy.sh'):
+        self.topic, self.dry_run, self.server = topic, dry_run, server
+
+    def send(self, alert):
+        print(f"Alert: {alert['title']}: {alert['message']}")
+        if not self.topic:
+            print('  (NTFY_TOPIC is not set, so it was not sent)')
+            return False
+        if self.dry_run:
+            return True
+        import urllib.request
+        req = urllib.request.Request(
+            f'{self.server}/{self.topic}', data=alert['message'].encode('utf-8'), method='POST',
+            headers={'Title': alert['title'], 'Tags': alert['tags']})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                return 200 <= resp.status < 300
+        except OSError as e:  # an alert that fails must not stop publishing
+            print(f'::warning::Could not send the alert: {e}')
+            return False
+
+
 # --- Firestore ------------------------------------------------------------------
 
 def client():
@@ -114,6 +200,17 @@ def fetch(db):
     from google.cloud.firestore_v1.base_query import FieldFilter
     docs = db.collection('suggestions').where(filter=FieldFilter('status', 'in', ['approved', 'pending'])).stream()
     return [{**d.to_dict(), 'id': d.id} for d in docs]
+
+
+def mark_notified(db, waiting):
+    from google.cloud import firestore
+    batch = db.batch()
+    for i, s in enumerate(waiting, 1):
+        batch.update(db.collection('suggestions').document(s['id']), {'notifiedAt': firestore.SERVER_TIMESTAMP})
+        if i % 400 == 0:
+            batch.commit()
+            batch = db.batch()
+    batch.commit()
 
 
 def mark(db, version, results, suggestions):
@@ -171,6 +268,15 @@ def main(argv=None):
         return 0
 
     suggestions = fetch(db)
+    alert = Alerts(os.environ.get('NTFY_TOPIC', '').strip(), dry_run=args.dry_run,
+                   server=os.environ.get('NTFY_SERVER', 'https://ntfy.sh'))  # NTFY_SERVER: tests only
+
+    waiting = new_waiting(suggestions)
+    if waiting:
+        print(f'{len(waiting)} new suggestion(s) waiting for approval.')
+        if alert.send(waiting_alert(waiting)) and not args.dry_run:
+            mark_notified(db, waiting)
+
     todo = to_publish(suggestions)
     if not todo:
         print('Nothing approved to publish.')
@@ -202,6 +308,7 @@ def main(argv=None):
 
     mark(db, version, results, suggestions)
     print(f'Marked {len(results)} suggestion(s).')
+    alert.send(published_alert(version, results))
     return 0
 
 

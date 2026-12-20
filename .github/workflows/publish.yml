@@ -2,7 +2,8 @@
 # when you press "Run workflow" (Actions tab -> Publish approved
 # corrections). See tools/publish_suggestions.py for what it does. It
 # needs the repository secret FIREBASE_SERVICE_ACCOUNT (see
-# data/README.md); without it, a run does nothing but warn.
+# data/README.md); without it, a run does nothing but warn. With the
+# secret NTFY_TOPIC it also sends phone alerts (see data/README.md).
 name: Publish approved corrections
 
 on:
@@ -38,6 +39,7 @@ jobs:
       - name: Publish
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}  # phone alerts (optional)
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
