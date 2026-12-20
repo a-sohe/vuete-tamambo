@@ -111,7 +111,8 @@ def client():
 def fetch(db):
     """Approved and pending suggestions (pending ones only matter for what
     they replace), as dicts with 'id'."""
-    docs = db.collection('suggestions').where('status', 'in', ['approved', 'pending']).stream()
+    from google.cloud.firestore_v1.base_query import FieldFilter
+    docs = db.collection('suggestions').where(filter=FieldFilter('status', 'in', ['approved', 'pending'])).stream()
     return [{**d.to_dict(), 'id': d.id} for d in docs]
 
 
