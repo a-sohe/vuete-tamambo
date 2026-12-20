@@ -1,0 +1,2 @@
+# What tools/publish_suggestions.py needs (the GitHub Action installs it).
+google-cloud-firestore>=2.20,<3

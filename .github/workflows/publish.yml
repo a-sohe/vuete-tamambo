@@ -1,0 +1,44 @@
+# Publishes the corrections approved in the reviewer app: every hour, and
+# when you press "Run workflow" (Actions tab -> Publish approved
+# corrections). See tools/publish_suggestions.py for what it does. It
+# needs the repository secret FIREBASE_SERVICE_ACCOUNT (see
+# data/README.md); without it, a run does nothing but warn.
+name: Publish approved corrections
+
+on:
+  schedule:
+    - cron: '23 * * * *'   # every hour, at 23 minutes past (GitHub may run it late)
+  workflow_dispatch:
+
+permissions:
+  contents: write          # to push data/ (which is what publishes)
+
+# One run at a time; a run that starts while another is going waits for it.
+concurrency:
+  group: publish-hymn-data
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tools/requirements-publisher.txt
+      - name: Install
+        run: pip install -r tools/requirements-publisher.txt
+      - name: Tests
+        run: python -m unittest discover -s tools -p "test_*.py"
+      - name: Data is ready to serve
+        run: python tools/publish.py --check
+      - name: Publish
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python tools/publish_suggestions.py
